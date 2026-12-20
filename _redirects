@@ -1,5 +1,5 @@
-# phi-data 公共曲库镜像，由 sync_phi_data.yml 定时更新到 R2
-/info/nicklist.yaml https://aurora.xtower.site/phi-data/nicklist.yaml 302
-/info/infolist.json https://aurora.xtower.site/phi-data/infolist.json 302
-/phi-data/nicklist.yaml https://aurora.xtower.site/phi-data/nicklist.yaml 302
-/phi-data/infolist.json https://aurora.xtower.site/phi-data/infolist.json 302
+# phi-data 公共曲库镜像，由 sync_phi_data.yml 定时更新到独立 Pages 项目
+/info/nicklist.yaml https://somnia-phi-data.pages.dev/nicklist.yaml 302
+/info/infolist.json https://somnia-phi-data.pages.dev/infolist.json 302
+/phi-data/nicklist.yaml https://somnia-phi-data.pages.dev/nicklist.yaml 302
+/phi-data/infolist.json https://somnia-phi-data.pages.dev/infolist.json 302

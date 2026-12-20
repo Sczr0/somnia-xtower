@@ -1,16 +1,18 @@
-"""从 Catrong/phi-data 拉取公共曲库数据并上传到 R2。"""
+"""从 Catrong/phi-data 拉取公共曲库数据，生成独立 Pages 静态站点目录。"""
 import json
 import os
-import shutil
-import subprocess
-import tempfile
 import urllib.request
 
-R2_BUCKET = "somnia-oversize"
-R2_PREFIX = "phi-data"
-R2_PUBLIC_BASE = "https://aurora.xtower.site"
+DIST_DIR = "dist"
 SOURCE_BASE = "https://raw.githubusercontent.com/Catrong/phi-data/main/data"
 MAX_FILE_SIZE = 5 * 1024 * 1024
+
+HEADERS_CONTENT = """/*
+  Access-Control-Allow-Origin: *
+  Access-Control-Allow-Methods: GET, HEAD, OPTIONS
+  X-Content-Type-Options: nosniff
+  Cache-Control: public, max-age=60, stale-while-revalidate=300
+"""
 
 
 def fetch_source(filename, timeout=30):
@@ -46,64 +48,33 @@ def validate_infolist(data):
 
 
 SOURCES = {
-    "nicklist.yaml": {
-        "content_type": "text/yaml; charset=utf-8",
-        "validate": validate_nicklist,
-    },
-    "infolist.json": {
-        "content_type": "application/json",
-        "validate": validate_infolist,
-    },
+    "nicklist.yaml": validate_nicklist,
+    "infolist.json": validate_infolist,
 }
 
 
-def build_cf_command(args):
-    executable = shutil.which("cf") or "cf"
-    if os.name == "nt" and executable.lower().endswith((".cmd", ".bat")):
-        return ["cmd", "/c", executable, *args]
-    return [executable, *args]
-
-
-def upload_to_r2(key, file_path, content_type, bucket=R2_BUCKET):
-    args = [
-        "r2", "objects", "put", key,
-        "--bucket-name", bucket,
-        "--file", file_path,
-        "--content-type", content_type,
-    ]
-    subprocess.run(build_cf_command(args), check=True)
-
-
-def sync_phi_data(
-    fetch=fetch_source,
-    upload=upload_to_r2,
-    bucket=R2_BUCKET,
-    public_base=R2_PUBLIC_BASE,
-):
+def write_phi_data(dist_dir=DIST_DIR, fetch=fetch_source):
     downloaded = {}
-    for name, spec in SOURCES.items():
+    for name, validate in SOURCES.items():
         data = fetch(name)
-        spec["validate"](data)
+        validate(data)
         downloaded[name] = data
 
-    uploaded = []
-    with tempfile.TemporaryDirectory(prefix="phi-data-") as tmp_dir:
-        for name, data in downloaded.items():
-            local_path = os.path.join(tmp_dir, name)
-            with open(local_path, "wb") as f:
-                f.write(data)
-            key = f"{R2_PREFIX}/{name}"
-            content_type = SOURCES[name]["content_type"]
-            print(f"  - 上传到 R2: {key} ({len(data)} bytes)")
-            upload(key, local_path, content_type, bucket)
-            uploaded.append(f"{public_base.rstrip('/')}/{key}")
+    os.makedirs(dist_dir, exist_ok=True)
+    for name, data in downloaded.items():
+        path = os.path.join(dist_dir, name)
+        with open(path, "wb") as f:
+            f.write(data)
+        print(f"  - 写入: {path} ({len(data)} bytes)")
 
-    return uploaded
+    headers_path = os.path.join(dist_dir, "_headers")
+    with open(headers_path, "w", encoding="utf-8") as f:
+        f.write(HEADERS_CONTENT)
+    print(f"  - 写入: {headers_path}")
+    return list(downloaded)
 
 
 if __name__ == "__main__":
-    print("--- Syncing phi-data to R2 ---")
-    urls = sync_phi_data()
-    for url in urls:
-        print(f"  - 已更新: {url}")
+    print("--- Preparing phi-data static site ---")
+    write_phi_data()
     print("--- Done ---")
