@@ -3,10 +3,13 @@ import os
 import tempfile
 import unittest
 
+from types import SimpleNamespace
+
 from sync_phi_data import (
     SYNC_COMMIT_MESSAGE,
     build_redirects_from_manifest,
     compute_asset_hash,
+    fetch_offload_redirects,
     prepare_output,
     sync_phi_data,
     update_checksums,
@@ -119,6 +122,26 @@ class RedirectsTests(unittest.TestCase):
                 "cc  music/a.ogg",
             ],
         )
+
+
+class FetchOffloadRedirectsTests(unittest.TestCase):
+    def test_reads_rules_from_cf_output(self):
+        def fake_run(cmd, **kwargs):
+            self.assertIn("r2", cmd)
+            self.assertIn("_meta/offload-redirects.json", cmd)
+            return SimpleNamespace(stdout='["/chart/A.json https://example/A.json 302"]')
+
+        self.assertEqual(
+            fetch_offload_redirects(runner=fake_run),
+            ["/chart/A.json https://example/A.json 302"],
+        )
+
+    def test_rejects_non_string_rules(self):
+        def fake_run(cmd, **kwargs):
+            return SimpleNamespace(stdout='[{"path": "/chart/A.json"}]')
+
+        with self.assertRaises(ValueError):
+            fetch_offload_redirects(runner=fake_run)
 
 
 class PrepareOutputTests(unittest.TestCase):

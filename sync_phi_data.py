@@ -5,6 +5,8 @@ import hashlib
 import json
 import os
 import random
+import shutil
+import subprocess
 import time
 import urllib.request
 
@@ -17,7 +19,8 @@ API_BASE = "https://api.cloudflare.com/client/v4"
 SOURCE_BASE = "https://raw.githubusercontent.com/Catrong/phi-data/main/data"
 MAX_FILE_SIZE = 5 * 1024 * 1024
 HEADERS_PATH = "_headers"
-OFFLOAD_MANIFEST_URL = "https://aurora.xtower.site/_meta/offload-redirects.json"
+R2_BUCKET = "somnia-oversize"
+OFFLOAD_MANIFEST_KEY = "_meta/offload-redirects.json"
 SYNC_COMMIT_MESSAGE = "同步 phi-data 公共曲库数据 v2"
 
 
@@ -237,27 +240,25 @@ def fetch_checksums(deployment):
     return response.text
 
 
-def fetch_offload_redirects(url=OFFLOAD_MANIFEST_URL, timeout=30, attempts=3):
-    import requests
+def build_cf_command(args):
+    executable = shutil.which("cf") or "cf"
+    if os.name == "nt" and executable.lower().endswith((".cmd", ".bat")):
+        return ["cmd", "/c", executable, *args]
+    return [executable, *args]
 
-    last_error = None
-    for attempt in range(attempts):
-        try:
-            response = requests.get(
-                url,
-                params={"v": int(time.time())},
-                timeout=timeout,
-            )
-            response.raise_for_status()
-            rules = response.json()
-            if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
-                raise ValueError("R2 重定向清单格式错误")
-            return rules
-        except Exception as exc:
-            last_error = exc
-            if attempt + 1 < attempts:
-                time.sleep(attempt + 1)
-    raise last_error
+
+def fetch_offload_redirects(runner=None, bucket=R2_BUCKET):
+    runner = runner or subprocess.run
+    cmd = build_cf_command([
+        "r2", "objects", "get", OFFLOAD_MANIFEST_KEY,
+        "--bucket-name", bucket,
+        "--text",
+    ])
+    result = runner(cmd, capture_output=True, text=True, check=True)
+    rules = json.loads(result.stdout)
+    if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
+        raise ValueError("R2 重定向清单格式错误")
+    return rules
 
 
 def prepare_output(output_dir="output", fetch=fetch_source):
