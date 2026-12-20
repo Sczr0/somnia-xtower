@@ -34,7 +34,7 @@ jobs:
     steps:
       # 1. 检出代码
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       # 2. 安装系统级依赖
       # aria2: 下载神器
@@ -46,7 +46,7 @@ jobs:
 
       # 3. 配置 Python（仅用于 translate / phira / generate_index）
       - name: Set up Python 3.10
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.10'
           cache: 'pip'
@@ -59,10 +59,9 @@ jobs:
 
       # 4.5 安装 .NET 10（PhiInfo.CLI 编译与运行时）
       - name: Set up .NET 10
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-          include-prerelease: true
 
       # 4.6 克隆并编译 PhiInfo 源码（替代仓库内预编译 DLL，自动跟随上游修复）
       - name: Clone & Build PhiInfo
@@ -146,9 +145,9 @@ jobs:
 
       # 5.13 超过 Pages 25 MiB 单文件上限的产物分流到 R2，并生成 302 重定向
       - name: Set up Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@v7
         with:
-          node-version: '24'
+          node-version: '26'
 
       - name: Install Cloudflare CLI
         run: npm install --global cf@1.1.0
@@ -162,7 +161,7 @@ jobs:
 
       # 6. 部署到 Cloudflare Pages
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
