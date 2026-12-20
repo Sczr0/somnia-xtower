@@ -144,6 +144,22 @@ jobs:
         run: |
           python -c "import generate_index; generate_index.generate_site_resources()"
 
+      # 5.13 超过 Pages 25 MiB 单文件上限的产物分流到 R2，并生成 302 重定向
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Install Cloudflare CLI
+        run: npm install --global cf@1.1.0
+
+      - name: Offload Oversize Assets to R2
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CF_SEND_TELEMETRY: "false"
+        run: python3 offload_oversize.py
+
       # 6. 部署到 Cloudflare Pages
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v3
