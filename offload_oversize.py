@@ -9,6 +9,7 @@ R2_BUCKET = "somnia-oversize"
 R2_PUBLIC_BASE = "https://aurora.xtower.site"
 PAGES_MAX_FILE_SIZE = 25 * 1024 * 1024
 REDIRECT_MARKER = "# === Auto-generated R2 offload redirects ==="
+REDIRECT_END_MARKER = "# === End Auto-generated R2 offload redirects ==="
 
 
 def find_oversize_files(output_dir, max_size=PAGES_MAX_FILE_SIZE):
@@ -32,14 +33,16 @@ def build_redirect_rule(web_path, public_base=R2_PUBLIC_BASE):
 
 def remove_offload_redirects(content, public_base=R2_PUBLIC_BASE):
     """移除上一次生成的 R2 重定向，保证重复执行不产生重复规则。"""
-    base = public_base.rstrip("/") + "/"
     kept = []
+    inside_block = False
     for line in content.splitlines():
         stripped = line.strip()
         if stripped.startswith(REDIRECT_MARKER):
+            inside_block = True
             continue
-        parts = stripped.split()
-        if len(parts) >= 2 and parts[1].startswith(base):
+        if inside_block:
+            if stripped.startswith(REDIRECT_END_MARKER):
+                inside_block = False
             continue
         kept.append(line)
     return "\n".join(kept).rstrip()
@@ -65,7 +68,7 @@ def write_redirects(output_dir, rules, public_base=R2_PUBLIC_BASE):
 
     cleaned = remove_offload_redirects(existing, public_base)
     if rules:
-        block = REDIRECT_MARKER + "\n" + "\n".join(rules)
+        block = "\n".join([REDIRECT_MARKER, *rules, REDIRECT_END_MARKER])
         content = f"{cleaned}\n{block}" if cleaned else block
     else:
         content = cleaned

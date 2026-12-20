@@ -144,20 +144,24 @@ class OffloadOversizeTests(unittest.TestCase):
             with open(os.path.join(tmp, "_redirects"), encoding="utf-8") as f:
                 self.assertEqual(f.read(), "/manual/path /target 200")
 
-    def test_remove_offload_redirects_only_removes_r2_rules(self):
+    def test_remove_offload_redirects_only_removes_generated_block(self):
         content = "\n".join([
+            "/info/infolist.json https://aurora.xtower.site/phi-data/infolist.json 302",
             "/manual/path /target 200",
             "# === Auto-generated R2 offload redirects ===",
             "/chart/a.json https://aurora.xtower.site/chart/a.json 302",
+            "# === End Auto-generated R2 offload redirects ===",
             "/chart/b.json /chart/b.json 200",
         ])
 
         cleaned = remove_offload_redirects(content, "https://aurora.xtower.site")
 
+        self.assertIn("/info/infolist.json https://aurora.xtower.site/phi-data/infolist.json 302", cleaned)
         self.assertIn("/manual/path /target 200", cleaned)
         self.assertIn("/chart/b.json /chart/b.json 200", cleaned)
-        self.assertNotIn("aurora.xtower.site", cleaned)
+        self.assertNotIn("/chart/a.json", cleaned)
         self.assertNotIn("Auto-generated R2 offload redirects", cleaned)
+        self.assertNotIn("End Auto-generated R2 offload redirects", cleaned)
 
     def test_write_redirects_creates_file_when_absent(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -169,6 +173,7 @@ class OffloadOversizeTests(unittest.TestCase):
             with open(os.path.join(tmp, "_redirects"), encoding="utf-8") as f:
                 content = f.read()
             self.assertIn("Auto-generated R2 offload redirects", content)
+            self.assertIn("End Auto-generated R2 offload redirects", content)
             self.assertIn("https://aurora.xtower.site/chart/a.json", content)
 
 

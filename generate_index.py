@@ -17,6 +17,7 @@ STATIC_FILES_TO_COPY = [
     "index.html",
     "robots.txt",
     "_headers",
+    "_redirects",
     "favicon.svg",
     os.path.join("assets", "index.css"),
     os.path.join("assets", "search.js"),
@@ -33,6 +34,11 @@ METADATA_FILE_WEB_PATHS = {
     "_redirects",
     "version.txt",
     "info/version.txt",
+}
+
+EXTERNAL_MIRRORED_WEB_PATHS = {
+    "info/nicklist.yaml",
+    "info/infolist.json",
 }
 
 
@@ -255,7 +261,11 @@ def generate_site_resources():
             relative_path = os.path.relpath(full_path, OUTPUT_DIR).replace("\\", "/")
 
             # 我们要校验所有公开文件，但隐藏目录和 checksum 文件本身不能包含进去。
-            if file == CHECKSUM_FILENAME or is_hidden_web_path(relative_path):
+            if (
+                file == CHECKSUM_FILENAME
+                or is_hidden_web_path(relative_path)
+                or relative_path in EXTERNAL_MIRRORED_WEB_PATHS
+            ):
                 continue
             
             # 计算哈希
