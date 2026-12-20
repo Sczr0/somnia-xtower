@@ -41,8 +41,13 @@ class OffloadOversizeTests(unittest.TestCase):
 
     def test_offload_uploads_removes_and_appends_redirect(self):
         uploads = []
+        manifest_content = []
 
         def fake_upload(web_path, full_path, bucket):
+            if web_path == "_meta/offload-redirects.json":
+                with open(full_path, encoding="utf-8") as f:
+                    manifest_content.append(f.read())
+                return
             uploads.append((web_path, bucket, os.path.getsize(full_path)))
 
         with tempfile.TemporaryDirectory() as tmp:
@@ -83,6 +88,8 @@ class OffloadOversizeTests(unittest.TestCase):
             self.assertIn("/manual/path /target 200", content)
             self.assertIn("Auto-generated R2 offload redirects", content)
             self.assertIn("https://aurora.xtower.site/", content)
+            self.assertEqual(len(manifest_content), 1)
+            self.assertIn("/chart/Song.Author.0/AT.json", manifest_content[0])
 
     def test_repeated_offload_does_not_duplicate_and_stale_rules_are_removed(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -113,13 +120,21 @@ class OffloadOversizeTests(unittest.TestCase):
             ]
             self.assertEqual(len(rule_lines), 1)
 
+            uploaded_manifests = []
+
+            def recording_upload(web_path, full_path, bucket):
+                if web_path == "_meta/offload-redirects.json":
+                    with open(full_path, encoding="utf-8") as f:
+                        uploaded_manifests.append(f.read())
+
             offload_oversize_assets(
                 output_dir=tmp,
                 public_base="https://aurora.xtower.site",
                 max_size=100,
-                upload=fake_upload,
+                upload=recording_upload,
             )
             self.assertFalse(os.path.exists(os.path.join(tmp, "_redirects")))
+            self.assertEqual(uploaded_manifests, ["[]"])
 
     def test_upload_failure_keeps_local_file_and_redirects_unchanged(self):
         with tempfile.TemporaryDirectory() as tmp:

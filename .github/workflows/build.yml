@@ -147,7 +147,7 @@ jobs:
         run: |
           python -c "import generate_index; generate_index.generate_site_resources()"
 
-      # 5.13 超过 Pages 25 MiB 单文件上限的产物分流到 R2，并生成 302 重定向
+      # 5.14 超过 Pages 25 MiB 单文件上限的产物分流到 R2，并生成 302 重定向
       - name: Set up Node.js
         uses: actions/setup-node@v7
         with:

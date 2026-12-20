@@ -4,6 +4,7 @@ import tempfile
 import unittest
 
 from sync_phi_data import (
+    SYNC_COMMIT_MESSAGE,
     build_redirects_from_manifest,
     compute_asset_hash,
     prepare_output,
@@ -82,6 +83,20 @@ class RedirectsTests(unittest.TestCase):
             if line.startswith("/ill/")
         }
         self.assertEqual(targets, {"/illustration/A.png", "/illustration/B.png"})
+
+    def test_appends_offload_redirects_block(self):
+        content = build_redirects_from_manifest(
+            {"/illustration/A.png": "d"},
+            ["/chart/A.json https://aurora.xtower.site/chart/A.json 302"],
+        )
+
+        self.assertIn("# === Auto-generated illustration redirects", content)
+        self.assertIn("# === Auto-generated R2 offload redirects ===", content)
+        self.assertIn(
+            "/chart/A.json https://aurora.xtower.site/chart/A.json 302",
+            content,
+        )
+        self.assertIn("# === End Auto-generated R2 offload redirects ===", content)
 
     def test_update_checksums_replaces_and_sorts_entries(self):
         content = "\n".join([
@@ -204,6 +219,9 @@ class SyncPhiDataTests(unittest.TestCase):
             fetch=fake_fetch,
             fetch_headers=lambda: b"\n/*\n  Cache-Control: no-cache\n",
             checksums_reader=lambda _deployment: "aa  files.json\n",
+            offload_rules_reader=lambda: [
+                "/chart/A.json https://aurora.xtower.site/chart/A.json 302"
+            ],
             commit_hash="abc123",
         )
 
@@ -215,6 +233,8 @@ class SyncPhiDataTests(unittest.TestCase):
         self.assertEqual(created["kwargs"]["commit_hash"], "abc123")
         self.assertEqual(created["headers"], b"\n/*\n  Cache-Control: no-cache\n")
         self.assertIn("# === Auto-generated illustration redirects", created["redirects"])
+        self.assertIn("# === Auto-generated R2 offload redirects ===", created["redirects"])
+        self.assertIn("/chart/A.json https://aurora.xtower.site/chart/A.json 302", created["redirects"])
 
         manifest = created["manifest"]
         nick_hash = compute_asset_hash("nicklist.yaml", VALID_NICKLIST)
@@ -252,6 +272,7 @@ class SyncPhiDataTests(unittest.TestCase):
             },
         )
         deployment = self._deployment()
+        deployment["deployment_trigger"] = {"metadata": {"commit_message": SYNC_COMMIT_MESSAGE}}
         deployment["files"]["/info/nicklist.yaml"] = compute_asset_hash(
             "nicklist.yaml", VALID_NICKLIST
         )
@@ -268,10 +289,50 @@ class SyncPhiDataTests(unittest.TestCase):
             fetch=lambda filename: downloaded[filename],
             fetch_headers=lambda: b"headers",
             checksums_reader=lambda _deployment: "aa  files.json\n",
+            offload_rules_reader=lambda: [],
         )
 
         self.assertFalse(changed)
         self.assertIsNone(client.created)
+
+    def test_deploys_when_unchanged_but_previous_sync_version(self):
+        downloaded = {
+            "nicklist.yaml": VALID_NICKLIST,
+            "infolist.json": VALID_INFOLIST,
+        }
+        checksums = update_checksums(
+            "aa  files.json\n",
+            {
+                "info/nicklist.yaml": hashlib.sha256(VALID_NICKLIST).hexdigest(),
+                "info/infolist.json": hashlib.sha256(VALID_INFOLIST).hexdigest(),
+            },
+        )
+        deployment = self._deployment()
+        deployment["deployment_trigger"] = {"metadata": {"commit_message": "旧同步版本"}}
+        deployment["files"]["/info/nicklist.yaml"] = compute_asset_hash(
+            "nicklist.yaml", VALID_NICKLIST
+        )
+        deployment["files"]["/info/infolist.json"] = compute_asset_hash(
+            "infolist.json", VALID_INFOLIST
+        )
+        deployment["files"]["/checksums.sha256"] = compute_asset_hash(
+            "checksums.sha256", checksums.encode("utf-8")
+        )
+        client = FakeClient(deployment)
+
+        _, changed = sync_phi_data(
+            client,
+            fetch=lambda filename: downloaded[filename],
+            fetch_headers=lambda: b"headers",
+            checksums_reader=lambda _deployment: "aa  files.json\n",
+            offload_rules_reader=lambda: [
+                "/chart/A.json https://aurora.xtower.site/chart/A.json 302"
+            ],
+        )
+
+        self.assertTrue(changed)
+        self.assertIsNotNone(client.created)
+        self.assertIn("/chart/A.json https://aurora.xtower.site/chart/A.json 302", client.created["redirects"])
 
 
 if __name__ == "__main__":

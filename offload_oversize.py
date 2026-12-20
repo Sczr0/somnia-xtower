@@ -1,7 +1,9 @@
 """将超过 Cloudflare Pages 单文件上限的产物上传到 R2，并生成 302 重定向。"""
+import json
 import mimetypes
 import os
 import subprocess
+import tempfile
 from urllib.parse import quote
 
 OUTPUT_DIR = "output"
@@ -10,6 +12,7 @@ R2_PUBLIC_BASE = "https://aurora.xtower.site"
 PAGES_MAX_FILE_SIZE = 25 * 1024 * 1024
 REDIRECT_MARKER = "# === Auto-generated R2 offload redirects ==="
 REDIRECT_END_MARKER = "# === End Auto-generated R2 offload redirects ==="
+OFFLOAD_MANIFEST_KEY = "_meta/offload-redirects.json"
 
 
 def find_oversize_files(output_dir, max_size=PAGES_MAX_FILE_SIZE):
@@ -98,6 +101,15 @@ def offload_oversize_assets(
         rules.append(build_redirect_rule(web_path, public_base))
 
     write_redirects(output_dir, rules, public_base)
+    with tempfile.NamedTemporaryFile(
+        "w", encoding="utf-8", suffix=".json", delete=False
+    ) as manifest_file:
+        json.dump(rules, manifest_file, ensure_ascii=False)
+        manifest_path = manifest_file.name
+    try:
+        upload(OFFLOAD_MANIFEST_KEY, manifest_path, bucket)
+    finally:
+        os.remove(manifest_path)
     if rules:
         for rule in rules:
             print(f"  - 生成 302 重定向: {rule}")

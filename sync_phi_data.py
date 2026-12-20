@@ -5,11 +5,11 @@ import hashlib
 import json
 import os
 import random
-import sys
 import time
 import urllib.request
 
 import generate_index
+from offload_oversize import REDIRECT_END_MARKER, REDIRECT_MARKER
 
 PROJECT_NAME = "somnia-asset"
 PRODUCTION_BRANCH = "main"
@@ -17,7 +17,8 @@ API_BASE = "https://api.cloudflare.com/client/v4"
 SOURCE_BASE = "https://raw.githubusercontent.com/Catrong/phi-data/main/data"
 MAX_FILE_SIZE = 5 * 1024 * 1024
 HEADERS_PATH = "_headers"
-SYNC_COMMIT_MESSAGE = "同步 phi-data 公共曲库数据"
+OFFLOAD_MANIFEST_URL = "https://aurora.xtower.site/_meta/offload-redirects.json"
+SYNC_COMMIT_MESSAGE = "同步 phi-data 公共曲库数据 v2"
 
 
 def fetch_source(filename, timeout=30, attempts=3):
@@ -80,7 +81,7 @@ def compute_asset_hash(filename, data):
     return blake3.blake3(payload).hexdigest()[:32]
 
 
-def build_redirects_from_manifest(manifest_files):
+def build_redirects_from_manifest(manifest_files, offload_rules=()):
     file_list = []
     for key in manifest_files:
         web_path = key.lstrip("/")
@@ -96,7 +97,11 @@ def build_redirects_from_manifest(manifest_files):
         file_list,
         rng=random.Random(0),
     )
-    return "\n".join(rules)
+    content = "\n".join(rules)
+    if offload_rules:
+        block = "\n".join([REDIRECT_MARKER, *offload_rules, REDIRECT_END_MARKER])
+        content = f"{content}\n{block}" if content else block
+    return content
 
 
 def update_checksums(content, updates):
@@ -232,6 +237,29 @@ def fetch_checksums(deployment):
     return response.text
 
 
+def fetch_offload_redirects(url=OFFLOAD_MANIFEST_URL, timeout=30, attempts=3):
+    import requests
+
+    last_error = None
+    for attempt in range(attempts):
+        try:
+            response = requests.get(
+                url,
+                params={"v": int(time.time())},
+                timeout=timeout,
+            )
+            response.raise_for_status()
+            rules = response.json()
+            if not isinstance(rules, list) or not all(isinstance(r, str) for r in rules):
+                raise ValueError("R2 重定向清单格式错误")
+            return rules
+        except Exception as exc:
+            last_error = exc
+            if attempt + 1 < attempts:
+                time.sleep(attempt + 1)
+    raise last_error
+
+
 def prepare_output(output_dir="output", fetch=fetch_source):
     downloaded = {}
     for name, spec in SOURCES.items():
@@ -252,6 +280,7 @@ def sync_phi_data(
     fetch=fetch_source,
     fetch_headers=None,
     checksums_reader=fetch_checksums,
+    offload_rules_reader=fetch_offload_redirects,
     branch=PRODUCTION_BRANCH,
     commit_hash=None,
 ):
@@ -292,7 +321,12 @@ def sync_phi_data(
         key for key in ("/info/nicklist.yaml", "/info/infolist.json", "/checksums.sha256")
         if updated_manifest.get(key) != manifest.get(key)
     ]
-    if not changed_urls and branch == PRODUCTION_BRANCH:
+    trigger_metadata = deployment.get("deployment_trigger", {}).get("metadata", {})
+    if (
+        not changed_urls
+        and branch == PRODUCTION_BRANCH
+        and trigger_metadata.get("commit_message") == SYNC_COMMIT_MESSAGE
+    ):
         print("  - 文件内容未变化，跳过部署")
         return deployment, False
 
@@ -307,8 +341,9 @@ def sync_phi_data(
         client.upload_assets(pending, jwt)
     client.upsert_hashes([h for h, _, _ in file_list], jwt)
 
-    redirects_content = build_redirects_from_manifest(updated_manifest)
-    print(f"  - 变更路径: {', '.join(changed_urls) if changed_urls else '预览测试'}")
+    offload_rules = offload_rules_reader()
+    redirects_content = build_redirects_from_manifest(updated_manifest, offload_rules)
+    print(f"  - 变更路径: {', '.join(changed_urls) if changed_urls else '无文件内容变化'}")
     created = client.create_deployment(
         updated_manifest,
         headers_content,
