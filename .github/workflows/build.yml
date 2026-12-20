@@ -138,7 +138,11 @@ jobs:
           printf '%s\n' "${VERSION_TEXT}" > output/info/version.txt
           echo "Generated output/info/version.txt => ${VERSION_TEXT}"
 
-      # 5.12 最终生成索引（files.json + _redirects + checksums.sha256）
+      # 5.12 拉取上游 phi-data，确保主站构建不会用仓库旧副本覆盖线上数据
+      - name: Sync phi-data Files
+        run: python3 sync_phi_data.py --prepare-output output
+
+      # 5.13 最终生成索引（files.json + _redirects + checksums.sha256）
       - name: Generate Final Index
         run: |
           python -c "import generate_index; generate_index.generate_site_resources()"

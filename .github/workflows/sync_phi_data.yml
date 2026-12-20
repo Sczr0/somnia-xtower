@@ -4,6 +4,12 @@ on:
   schedule:
     - cron: '23 */6 * * *'
   workflow_dispatch:
+    inputs:
+      preview:
+        description: 'Create a preview deployment instead of production'
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -20,12 +26,21 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
-      - name: Prepare phi-data Static Site
-        run: python3 sync_phi_data.py
-
-      - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
+      - name: Set up Python
+        uses: actions/setup-python@v7
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy ./dist --project-name=somnia-phi-data --commit-dirty=true
+          python-version: '3.12'
+
+      - name: Install Python Dependencies
+        run: pip install blake3 requests
+
+      - name: Sync phi-data to Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GITHUB_SHA: ${{ github.sha }}
+          PREVIEW: ${{ inputs.preview }}
+        run: |
+          ARGS=""
+          if [ "$PREVIEW" = "true" ]; then ARGS="--preview"; fi
+          python3 sync_phi_data.py $ARGS
